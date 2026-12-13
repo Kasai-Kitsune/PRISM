@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Tool caches
+.vite/
+*.tsbuildinfo
+
+# Local files
+*.local
+.DS_Store

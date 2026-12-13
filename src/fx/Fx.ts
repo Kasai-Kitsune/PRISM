@@ -18,7 +18,16 @@ interface Flash {
   life: number;
   max: number;
   radius: number;
-  color: string;
+  /** Unit-radius gradient at the origin, reused as the flash grows. */
+  gradient: CanvasGradient;
+}
+
+const MAX_PARTICLES = 700;
+
+function trim(particles: Particle[]): void {
+  if (particles.length > MAX_PARTICLES) {
+    particles.splice(0, particles.length - MAX_PARTICLES);
+  }
 }
 
 /**
@@ -83,15 +92,20 @@ export class Fx {
           gravity: 660,
         });
       }
+      const gradient = this.ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(0.45, color);
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
       this.flashes.push({
         x,
         y,
         life: 0,
         max: 0.34 + Math.random() * 0.14,
         radius: cell * (0.9 + Math.random() * 0.5),
-        color,
+        gradient,
       });
     }
+    trim(this.particles);
     this.start();
   }
 
@@ -133,17 +147,16 @@ export class Fx {
     for (const f of this.flashes) {
       f.life += dt;
       const t = Math.min(1, f.life / f.max);
-      const r = f.radius * (0.3 + t * 0.9);
-      const alpha = (1 - t) * 0.68;
-      const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, Math.max(1, r));
-      grad.addColorStop(0, f.color);
-      grad.addColorStop(0.45, f.color);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = grad;
+      const r = Math.max(1, f.radius * (0.3 + t * 0.9));
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(r, r);
+      ctx.globalAlpha = (1 - t) * 0.68;
+      ctx.fillStyle = f.gradient;
       ctx.beginPath();
-      ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
     for (const p of this.particles) {

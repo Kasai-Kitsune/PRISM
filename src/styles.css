@@ -91,7 +91,6 @@ ul {
 .glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(50px);
   pointer-events: none;
 }
 
@@ -123,11 +122,19 @@ ul {
 .grain {
   position: absolute;
   inset: 0;
-  opacity: 0.16;
-  mix-blend-mode: overlay;
+  opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   background-size: 160px 160px;
   pointer-events: none;
+}
+
+/* A full-screen blend costs a lot on phone GPUs, so touch screens get a
+   plain faint texture and fine pointers keep the richer overlay. */
+@media (hover: hover) and (pointer: fine) {
+  .grain {
+    opacity: 0.16;
+    mix-blend-mode: overlay;
+  }
 }
 
 /* ---------------------------------------------------------------- */
@@ -203,6 +210,7 @@ ul {
   z-index: 2;
   width: min(100vw, 520px);
   min-height: 100dvh;
+  max-height: 100dvh;
   margin: 0 auto;
   padding: max(26px, env(safe-area-inset-top)) 24px
     max(20px, env(safe-area-inset-bottom));
@@ -214,6 +222,13 @@ ul {
   text-align: center;
   user-select: none;
   -webkit-user-select: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.menu::-webkit-scrollbar {
+  display: none;
 }
 
 .menu-hero {
@@ -1232,8 +1247,19 @@ ul {
   initial-value: 200deg;
 }
 
-.frame.is-hot::before {
-  animation: heat-spin 7s linear infinite;
+/* Spinning a conic gradient repaints the blurred ring every frame, which is
+   expensive at phone pixel ratios. Fine pointers keep the spin; touch screens
+   get a compositor-only brightness pulse. */
+@media (hover: hover) and (pointer: fine) {
+  .frame.is-hot::before {
+    animation: heat-spin 7s linear infinite;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .frame.is-hot::before {
+    animation: heat-pulse 3s ease-in-out infinite;
+  }
 }
 
 @keyframes heat-spin {
@@ -1242,6 +1268,16 @@ ul {
   }
   to {
     --spin: 560deg;
+  }
+}
+
+@keyframes heat-pulse {
+  0%,
+  100% {
+    opacity: calc(0.02 + var(--heat) * 0.3);
+  }
+  50% {
+    opacity: calc(0.02 + var(--heat) * 0.58);
   }
 }
 
@@ -1378,6 +1414,14 @@ ul {
 /*  Small screens                                                    */
 /* ---------------------------------------------------------------- */
 
+/* Short screens cannot centre a taller menu without hiding its top or bottom.
+   Start it at the top and let the menu scroll instead. */
+@media (max-height: 620px) {
+  .menu {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-height: 700px) {
   .game {
     --board: min(430px, calc(100vw - 24px), calc(100dvh - 300px));
@@ -1479,13 +1523,15 @@ ul {
   }
 }
 
-/* Short, wide windows get a two-column cabinet: board left, instruments right. */
-@media (min-width: 760px) and (max-height: 640px) and (orientation: landscape) {
+/* Short, wide windows get a two-column cabinet: board left, instruments right.
+   The breakpoint starts low enough to catch landscape phones, which otherwise
+   get a board only a few cells wide. */
+@media (min-width: 560px) and (max-height: 640px) and (orientation: landscape) {
   .game {
-    --board: min(360px, calc(100dvh - 140px), 48vw);
+    --board: min(360px, calc(100dvh - 116px), 42vw);
     max-width: 880px;
     display: grid;
-    grid-template-columns: var(--board) 300px;
+    grid-template-columns: var(--board) minmax(260px, 300px);
     grid-template-areas:
       'bar bar'
       'board readout'
@@ -1494,7 +1540,7 @@ ul {
     align-content: center;
     justify-content: center;
     align-items: center;
-    column-gap: 30px;
+    column-gap: 22px;
     row-gap: 14px;
     padding: max(10px, env(safe-area-inset-top)) 16px
       max(10px, env(safe-area-inset-bottom));
@@ -1537,6 +1583,60 @@ ul {
   .icon-btn {
     width: 38px;
     height: 38px;
+  }
+}
+
+/* Landscape phones: the stacked menu puts Play below the fold. A compact
+   two-column hero keeps the main action visible without scrolling. */
+@media (max-height: 420px) and (orientation: landscape) {
+  .menu {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      'hero actions'
+      'hero foot';
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    column-gap: 26px;
+    row-gap: 10px;
+    width: min(100vw, 720px);
+    padding-block: max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-bottom));
+  }
+  .menu-hero {
+    grid-area: hero;
+  }
+  .menu-actions {
+    grid-area: actions;
+    width: min(280px, 44vw);
+    gap: 8px;
+  }
+  .menu-foot {
+    grid-area: foot;
+    gap: 10px;
+  }
+  .promises {
+    display: none;
+  }
+  .gem {
+    grid-template-columns: repeat(3, 26px);
+    grid-auto-rows: 26px;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .wordmark {
+    font-size: clamp(54px, 8vw, 78px);
+  }
+  .tagline {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+  .btn {
+    height: 46px;
+  }
+  .menu-best {
+    margin-top: 4px;
   }
 }
 

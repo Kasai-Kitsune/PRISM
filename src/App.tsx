@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   GAP,
@@ -24,6 +24,8 @@ interface DragState {
   index: number;
   piece: Piece;
   pointerId: number;
+  startX: number;
+  startY: number;
   clientX: number;
   clientY: number;
   ox: number | null;
@@ -31,6 +33,12 @@ interface DragState {
   valid: boolean;
   moved: boolean;
   wasSelected: boolean;
+}
+
+interface Geometry {
+  rect: DOMRect;
+  cell: number;
+  pitch: number;
 }
 
 interface FloatState {
@@ -103,6 +111,9 @@ export default function App() {
   const shakerRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<Fx | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const geomRef = useRef<Geometry | null>(null);
+  const moveRaf = useRef(0);
+  const pendingMove = useRef<{ x: number; y: number } | null>(null);
   const shakeRaf = useRef(0);
   const floatSeq = useRef(0);
   const flashTimer = useRef(0);
@@ -181,8 +192,11 @@ export default function App() {
   const live = game.status !== 'menu';
   const heat = Math.max(flash, Math.min(1, game.streak / 8));
   const hot = game.streak >= 3;
-  const blocked = game.tray.map((piece) =>
-    piece ? !anyPlacement(game.board, [piece]) : false,
+  // Recomputed only when the board or the tray changes, not on every pointer frame.
+  const blocked = useMemo(
+    () =>
+      game.tray.map((piece) => (piece ? !anyPlacement(game.board, [piece]) : false)),
+    [game.board, game.tray],
   );
 
   useEffect(() => {
@@ -221,6 +235,7 @@ export default function App() {
     const grid = gridRef.current;
     if (!grid) return;
     const update = () => {
+      geomRef.current = null;
       const width = grid.getBoundingClientRect().width;
       if (width > 0) setCell((width - GAP * (N - 1)) / N);
     };
@@ -234,9 +249,22 @@ export default function App() {
     setHover(null);
   }, [game.selected, game.dealId]);
 
+  useEffect(() => {
+    const clear = () => {
+      geomRef.current = null;
+    };
+    window.addEventListener('resize', clear);
+    window.addEventListener('orientationchange', clear);
+    return () => {
+      window.removeEventListener('resize', clear);
+      window.removeEventListener('orientationchange', clear);
+    };
+  }, []);
+
   useEffect(
     () => () => {
       cancelAnimationFrame(shakeRaf.current);
+      cancelAnimationFrame(moveRaf.current);
       window.clearTimeout(flashTimer.current);
     },
     [],
@@ -256,6 +284,7 @@ export default function App() {
     if (!drag) return;
     const release = (event: PointerEvent) => {
       if (dragRef.current && event.pointerId === dragRef.current.pointerId) {
+        stopMoveLoop();
         dragRef.current = null;
         setDrag(null);
       }
@@ -268,46 +297,64 @@ export default function App() {
     };
   }, [drag !== null]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (game.status === 'playing') game.pause();
-        else if (game.status === 'paused') game.resume();
-        return;
-      }
-      if (game.status !== 'playing') return;
-      if (event.key === '1' || event.key === '2' || event.key === '3') {
-        game.select(Number(event.key) - 1);
-        setCursorActive(true);
-        gridRef.current?.focus({ preventScroll: true });
-      } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        if (game.selected === null) return;
-        event.preventDefault();
-        moveCursor(
-          event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0,
-          event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0,
-        );
-      } else if (event.key.toLowerCase() === 'r') {
-        game.rotateSelected();
-      } else if (
-        event.key.toLowerCase() === 'u' ||
-        ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z')
-      ) {
-        event.preventDefault();
-        game.undo();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      if (game.status === 'playing') game.pause();
+      else if (game.status === 'paused') game.resume();
+      return;
+    }
+    if (game.status !== 'playing') return;
+    if (event.key === '1' || event.key === '2' || event.key === '3') {
+      const index = Number(event.key) - 1;
+      // Select, never toggle: pressing the number again must keep the block.
+      if (game.tray[index] && game.selected !== index) game.select(index);
+      setCursorActive(true);
+      gridRef.current?.focus({ preventScroll: true });
+    } else if (
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight'
+    ) {
+      if (game.selected === null) return;
+      event.preventDefault();
+      moveCursor(
+        event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0,
+        event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0,
+      );
+    } else if (event.key.toLowerCase() === 'r') {
+      game.rotateSelected();
+    } else if (
+      event.key.toLowerCase() === 'u' ||
+      ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z')
+    ) {
+      event.preventDefault();
+      game.undo();
+    }
+  };
 
-  const measure = () => {
+  // Keep one listener for the life of the app; the latest handler lives in a ref.
+  const keyRef = useRef(onKey);
+  useEffect(() => {
+    keyRef.current = onKey;
+  });
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => keyRef.current(event);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  /* Cache the grid geometry for the length of a gesture. Reading it on every
+     pointer move forces a layout, which is the main drag cost on phones. */
+  const measure = (): Geometry | null => {
+    if (geomRef.current) return geomRef.current;
     const grid = gridRef.current;
     if (!grid) return null;
     const rect = grid.getBoundingClientRect();
     if (rect.width === 0) return null;
     const size = (rect.width - GAP * (N - 1)) / N;
-    return { rect, cell: size, pitch: size + GAP };
+    geomRef.current = { rect, cell: size, pitch: size + GAP };
+    return geomRef.current;
   };
 
   const targetFor = (
@@ -381,6 +428,29 @@ export default function App() {
     setDrag(next);
   };
 
+  /* One update per animation frame. A 120 Hz touch screen can send several
+     pointer moves per frame, and each one used to re-render the whole app. */
+  const flushMove = () => {
+    moveRaf.current = 0;
+    const current = dragRef.current;
+    const point = pendingMove.current;
+    if (!current || !point) return;
+    const moved =
+      current.moved ||
+      Math.hypot(point.x - current.startX, point.y - current.startY) > 7;
+    if (!moved) return;
+    const target = targetFor(point.x, point.y, current.piece, 'drag');
+    applyDrag({
+      ...current,
+      moved: true,
+      clientX: point.x,
+      clientY: point.y,
+      ox: target?.ox ?? null,
+      oy: target?.oy ?? null,
+      valid: target?.valid ?? false,
+    });
+  };
+
   const onSlotPointerDown = (index: number, event: ReactPointerEvent<HTMLDivElement>) => {
     if (game.status !== 'playing' || !event.isPrimary || event.button !== 0) return;
     const piece = game.tray[index];
@@ -394,6 +464,8 @@ export default function App() {
       index,
       piece,
       pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
       clientX: event.clientX,
       clientY: event.clientY,
       ox: null,
@@ -402,32 +474,33 @@ export default function App() {
       moved: false,
       wasSelected,
     });
+    sfx.unlock();
     sfx.pickup();
   };
 
   const onSlotPointerMove = (index: number, event: ReactPointerEvent<HTMLDivElement>) => {
     const current = dragRef.current;
     if (!current || current.index !== index || event.pointerId !== current.pointerId) return;
-    const moved =
-      current.moved ||
-      Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) > 7;
-    if (!moved) return;
-    const target = targetFor(event.clientX, event.clientY, current.piece, 'drag');
-    applyDrag({
-      ...current,
-      moved: true,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      ox: target?.ox ?? null,
-      oy: target?.oy ?? null,
-      valid: target?.valid ?? false,
-    });
+    pendingMove.current = { x: event.clientX, y: event.clientY };
+    if (moveRaf.current) return;
+    moveRaf.current = requestAnimationFrame(flushMove);
+  };
+
+  const stopMoveLoop = () => {
+    if (moveRaf.current) {
+      cancelAnimationFrame(moveRaf.current);
+      moveRaf.current = 0;
+    }
+    pendingMove.current = null;
   };
 
   const onSlotPointerUp = (index: number, event: ReactPointerEvent<HTMLDivElement>) => {
     const current = dragRef.current;
     if (!current || current.index !== index || event.pointerId !== current.pointerId) return;
-    const moved = current.moved;
+    stopMoveLoop();
+    const moved =
+      current.moved ||
+      Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > 7;
     applyDrag(null);
     if (!moved) {
       if (current.wasSelected) game.select(null);
@@ -444,6 +517,7 @@ export default function App() {
   const onSlotPointerCancel = (index: number, event: ReactPointerEvent<HTMLDivElement>) => {
     const current = dragRef.current;
     if (!current || current.index !== index || event.pointerId !== current.pointerId) return;
+    stopMoveLoop();
     applyDrag(null);
   };
 
@@ -631,7 +705,7 @@ export default function App() {
                 onPointerUp={onBoardPointerUp}
                 onPointerCancel={() => setHover(null)}
                 cursor={cursor}
-                cursorVisible={cursorActive && boardFocused}
+                cursorVisible={cursorActive && boardFocused && game.selected !== null}
                 onCursorPlace={placeAtCursor}
                 onFocus={() => setBoardFocused(true)}
                 onBlur={() => {
