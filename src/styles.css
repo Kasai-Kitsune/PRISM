@@ -141,48 +141,41 @@ ul {
 /*  Tiles                                                            */
 /* ---------------------------------------------------------------- */
 
+/* The five 128 px Dot sprites. Every cell in the 90 supplied shape sheets
+   is pixel-identical to these, so one tile per color is enough: the engine
+   supplies the shape and the sheet would only add 4 MB of duplicates.
+   Each sprite carries a 4 px transparent edge; the 107% size crops it so
+   the gem fills its cell and the grid gap is the only space between blocks. */
+.tile,
+.ghost {
+  background-image: var(--gem);
+  background-size: 107% 107%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
 .tile {
   display: block;
-  border-radius: 23%;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0) 42%),
-    radial-gradient(100% 80% at 26% 12%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(157deg, var(--cl) 0%, var(--c) 46%, var(--cd) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.24),
-    0 4px 10px -5px rgba(0, 0, 0, 0.9),
-    0 0 14px -8px var(--c);
 }
 
 .c0 {
-  --c: #ff5c7e;
-  --cl: #ffa6b8;
-  --cd: #b72a4e;
+  --gem: url('./assets/gems/Rose.png');
 }
 
 .c1 {
-  --c: #ffb13b;
-  --cl: #ffd9a0;
-  --cd: #c47811;
+  --gem: url('./assets/gems/Amber.png');
 }
 
 .c2 {
-  --c: #35dfa0;
-  --cl: #96f3cf;
-  --cd: #0f9a6a;
+  --gem: url('./assets/gems/Mint.png');
 }
 
 .c3 {
-  --c: #3fc6ff;
-  --cl: #a2e6ff;
-  --cd: #0e7fb5;
+  --gem: url('./assets/gems/Cyan.png');
 }
 
 .c4 {
-  --c: #a97bff;
-  --cl: #d4baff;
-  --cd: #6b3ed1;
+  --gem: url('./assets/gems/Violet.png');
 }
 
 .pv {
@@ -259,7 +252,6 @@ ul {
 .gem .tile {
   position: relative;
   z-index: 1;
-  border-radius: 9px;
   animation: tile-pop 0.7s cubic-bezier(0.2, 1.55, 0.4, 1) both;
 }
 
@@ -744,11 +736,8 @@ ul {
 
 .ghost {
   position: absolute;
-  inset: 3%;
-  border-radius: 23%;
-  background: var(--c);
-  opacity: 0.26;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.32);
+  inset: 0;
+  opacity: 0.4;
   animation: ghost-in 0.14s ease-out both;
   pointer-events: none;
 }
@@ -1020,12 +1009,17 @@ ul {
 }
 
 .drag.is-invalid {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 
 .drag.is-invalid .tile {
   filter: saturate(0.35) brightness(0.8);
-  box-shadow: inset 0 0 0 2px rgba(255, 92, 126, 0.85);
+}
+
+.drag.is-invalid .pv {
+  filter: drop-shadow(0 0 4px rgba(255, 40, 90, 1))
+    drop-shadow(0 0 12px rgba(255, 40, 90, 0.55))
+    drop-shadow(0 12px 18px rgba(0, 0, 0, 0.35));
 }
 
 /* ---------------------------------------------------------------- */
@@ -1298,11 +1292,9 @@ ul {
 
 @keyframes ghost-in {
   from {
-    opacity: 0;
     transform: scale(0.9);
   }
   to {
-    opacity: 0.26;
     transform: scale(1);
   }
 }

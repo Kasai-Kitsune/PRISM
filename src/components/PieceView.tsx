@@ -11,7 +11,6 @@ interface Props {
 export function PieceView({ piece, unit, gap = 3, className = '' }: Props) {
   const width = piece.w * unit + (piece.w - 1) * gap;
   const height = piece.h * unit + (piece.h - 1) * gap;
-  const radius = Math.max(4, unit * 0.26);
   return (
     <div className={`pv ${className}`} style={{ width, height }} aria-hidden="true">
       {piece.cells.map((cell, i) => (
@@ -23,7 +22,6 @@ export function PieceView({ piece, unit, gap = 3, className = '' }: Props) {
             top: cell.y * (unit + gap),
             width: unit,
             height: unit,
-            borderRadius: radius,
           }}
         />
       ))}
