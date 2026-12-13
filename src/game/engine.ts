@@ -191,6 +191,20 @@ export function anyPlacement(board: Board, pieces: Piece[]): boolean {
   return false;
 }
 
+/**
+ * Two pieces are left and only one of them fits. The next placement must
+ * clear space for the other, or the run ends.
+ */
+export function oneMoveFromDeath(board: Board, tray: (Piece | null)[]): boolean {
+  const remaining = tray.filter((piece): piece is Piece => piece !== null);
+  if (remaining.length !== 2) return false;
+  let playable = 0;
+  for (const piece of remaining) {
+    if (anyPlacement(board, [piece])) playable += 1;
+  }
+  return playable === 1;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Deal engine                                                        */
 /* ------------------------------------------------------------------ */

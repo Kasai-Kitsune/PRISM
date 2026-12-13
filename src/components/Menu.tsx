@@ -3,10 +3,12 @@ import { Icon } from './Icons';
 interface Props {
   best: number;
   sound: boolean;
+  music: boolean;
   haptics: boolean;
   onPlay: () => void;
   onDaily: () => void;
   onToggleSound: () => void;
+  onToggleMusic: () => void;
   onToggleHaptics: () => void;
 }
 
@@ -21,10 +23,12 @@ const GEM = [
 export function Menu({
   best,
   sound,
+  music,
   haptics,
   onPlay,
   onDaily,
   onToggleSound,
+  onToggleMusic,
   onToggleHaptics,
 }: Props) {
   const date = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -84,6 +88,16 @@ export function Menu({
           >
             <Icon name={sound ? 'sound' : 'mute'} size={16} />
             {sound ? 'Sound' : 'Muted'}
+          </button>
+          <button
+            type="button"
+            className="toggle"
+            onClick={onToggleMusic}
+            aria-pressed={music}
+            aria-label={music ? 'Music on' : 'Music off'}
+          >
+            <Icon name={music ? 'music' : 'musicOff'} size={16} />
+            {music ? 'Music' : 'Muted'}
           </button>
           <button
             type="button"

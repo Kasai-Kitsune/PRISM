@@ -3,6 +3,8 @@ import type { ReactNode, SVGProps } from 'react';
 type IconName =
   | 'sound'
   | 'mute'
+  | 'music'
+  | 'musicOff'
   | 'haptic'
   | 'undo'
   | 'rotate'
@@ -24,6 +26,20 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M4 9.5v5h3.2L12 18V6L7.2 9.5H4Z" />
       <path d="m16 9.5 5 5M21 9.5l-5 5" />
+    </>
+  ),
+  music: (
+    <>
+      <path d="M9 17.5V6l9-2v9.5" />
+      <circle cx="6.5" cy="17.5" r="2.5" />
+      <circle cx="15.5" cy="14.5" r="2.5" />
+    </>
+  ),
+  musicOff: (
+    <>
+      <path d="M9 17.5V6l9-2v7.5" />
+      <circle cx="6.5" cy="17.5" r="2.5" />
+      <path d="m4 4 16 16" />
     </>
   ),
   haptic: (

@@ -1,24 +1,33 @@
 import { Icon } from './Icons';
 import { useDialog } from '../hooks/useDialog';
+import type { Theme } from '../audio/music';
 
 interface Props {
   sound: boolean;
+  music: boolean;
   haptics: boolean;
+  theme: Theme;
   onResume: () => void;
   onRestart: () => void;
   onQuit: () => void;
   onToggleSound: () => void;
+  onToggleMusic: () => void;
   onToggleHaptics: () => void;
+  onTheme: (theme: Theme) => void;
 }
 
 export function Pause({
   sound,
+  music,
   haptics,
+  theme,
   onResume,
   onRestart,
   onQuit,
   onToggleSound,
+  onToggleMusic,
   onToggleHaptics,
+  onTheme,
 }: Props) {
   const sheetRef = useDialog<HTMLDivElement>();
   return (
@@ -50,11 +59,35 @@ export function Pause({
             <button
               type="button"
               className="toggle"
+              onClick={onToggleMusic}
+              aria-pressed={music}
+            >
+              <Icon name={music ? 'music' : 'musicOff'} size={16} /> {music ? 'Music on' : 'Music off'}
+            </button>
+            <button
+              type="button"
+              className="toggle"
               onClick={onToggleHaptics}
               aria-pressed={haptics}
             >
               <Icon name="haptic" size={16} /> {haptics ? 'Vibration on' : 'Vibration off'}
             </button>
+          </div>
+          <div className="theme-picker">
+            <p className="eyebrow">theme</p>
+            <div className="theme-options" role="group" aria-label="Music theme">
+              {(['A', 'B'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="theme-option"
+                  aria-pressed={theme === option}
+                  onClick={() => onTheme(option)}
+                >
+                  Theme-{option}
+                </button>
+              ))}
+            </div>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onRestart}>
             Start over

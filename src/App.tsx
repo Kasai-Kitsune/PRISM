@@ -5,11 +5,13 @@ import {
   N,
   anyPlacement,
   fitsAt,
+  oneMoveFromDeath,
   resolveMove,
   type Piece,
 } from './game/engine';
 import { useGame } from './game/useGame';
 import { Sfx } from './audio/sfx';
+import { Music, type Theme } from './audio/music';
 import { Fx } from './fx/Fx';
 import { Board, type Aim, type Preview } from './components/Board';
 import { Tray } from './components/Tray';
@@ -65,6 +67,22 @@ function writeFlag(key: string, value: boolean): void {
   }
 }
 
+function readTheme(): Theme {
+  try {
+    return localStorage.getItem('prism.theme') === 'B' ? 'B' : 'A';
+  } catch {
+    return 'A';
+  }
+}
+
+function writeTheme(theme: Theme): void {
+  try {
+    localStorage.setItem('prism.theme', theme);
+  } catch {
+    /* ignore */
+  }
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -93,7 +111,13 @@ export default function App() {
   if (!sfxRef.current) sfxRef.current = new Sfx();
   const sfx = sfxRef.current;
 
+  const musicRef = useRef<Music | null>(null);
+  if (!musicRef.current) musicRef.current = new Music();
+  const music = musicRef.current;
+
   const [sound, setSound] = useState(() => readFlag('prism.sound', true));
+  const [musicOn, setMusicOn] = useState(() => readFlag('prism.music', true));
+  const [theme, setTheme] = useState<Theme>(readTheme);
   const [haptics, setHaptics] = useState(() => readFlag('prism.haptics', true));
   const [seen, setSeen] = useState(() => readFlag('prism.seen', false));
   const [float, setFloat] = useState<FloatState | null>(null);
@@ -148,7 +172,10 @@ export default function App() {
   };
 
   const game = useGame({
-    onStart: () => sfx.start(),
+    onStart: () => {
+      sfx.start();
+      music.unlock();
+    },
     onPlace: (cells, color) => {
       sfx.place(color);
       buzz(8);
@@ -198,11 +225,31 @@ export default function App() {
       game.tray.map((piece) => (piece ? !anyPlacement(game.board, [piece]) : false)),
     [game.board, game.tray],
   );
+  const danger = useMemo(
+    () => game.status === 'playing' && oneMoveFromDeath(game.board, game.tray),
+    [game.status, game.board, game.tray],
+  );
 
   useEffect(() => {
     sfx.setEnabled(sound);
     writeFlag('prism.sound', sound);
   }, [sound, sfx]);
+
+  useEffect(() => {
+    music.setTheme(theme);
+    writeTheme(theme);
+  }, [theme, music]);
+
+  useEffect(() => {
+    music.setEnabled(musicOn);
+    writeFlag('prism.music', musicOn);
+  }, [musicOn, music]);
+
+  useEffect(() => {
+    music.setDanger(danger);
+  }, [danger, music]);
+
+  useEffect(() => () => music.destroy(), [music]);
 
   useEffect(() => {
     writeFlag('prism.haptics', haptics);
@@ -616,8 +663,27 @@ export default function App() {
   const handleRestart = () => game.restart();
   const handleQuit = () => game.quit();
 
+  /* Start or stop in the click itself. iOS only opens the media element from
+     a gesture; waiting for the effect can lose that permission. */
+  const toggleMusic = () => {
+    const next = !musicOn;
+    setMusicOn(next);
+    music.setEnabled(next);
+  };
+
+  const chooseTheme = (next: Theme) => {
+    setTheme(next);
+    music.setTheme(next);
+  };
+
   return (
-    <div className="app" onPointerDown={() => sfx.unlock()}>
+    <div
+      className="app"
+      onPointerDown={() => {
+        sfx.unlock();
+        music.unlock();
+      }}
+    >
       <div className="ambient" aria-hidden="true">
         <div className="glow g1" />
         <div className="glow g2" />
@@ -629,10 +695,12 @@ export default function App() {
         <Menu
           best={game.best}
           sound={sound}
+          music={musicOn}
           haptics={haptics}
           onPlay={() => game.start()}
           onDaily={() => game.startDaily()}
           onToggleSound={() => setSound((v) => !v)}
+          onToggleMusic={toggleMusic}
           onToggleHaptics={() => setHaptics((v) => !v)}
         />
       ) : (
@@ -645,11 +713,20 @@ export default function App() {
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={sound ? 'Mute sound' : 'Unmute sound'}
+                aria-label={sound ? 'Mute sound effects' : 'Unmute sound effects'}
                 aria-pressed={sound}
                 onClick={() => setSound((v) => !v)}
               >
                 <Icon name={sound ? 'sound' : 'mute'} size={19} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={musicOn ? 'Mute music' : 'Unmute music'}
+                aria-pressed={musicOn}
+                onClick={toggleMusic}
+              >
+                <Icon name={musicOn ? 'music' : 'musicOff'} size={19} />
               </button>
               <button
                 type="button"
@@ -817,12 +894,16 @@ export default function App() {
       {game.status === 'paused' && (
         <Pause
           sound={sound}
+          music={musicOn}
           haptics={haptics}
+          theme={theme}
           onResume={game.resume}
           onRestart={handleRestart}
           onQuit={handleQuit}
           onToggleSound={() => setSound((v) => !v)}
+          onToggleMusic={toggleMusic}
           onToggleHaptics={() => setHaptics((v) => !v)}
+          onTheme={chooseTheme}
         />
       )}
     </div>
