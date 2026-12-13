@@ -38,8 +38,9 @@ export function Pause({
 
         <div className="rules">
           <p>Drag a block onto the grid. You can also tap a block, then tap a cell.</p>
-          <p>Fill a row or a column to clear it. Clears in a row build your combo.</p>
-          <p>A turn token rotates the selected block. Undo takes back your last move.</p>
+          <p>Fill a row or a column to clear it. Clears in a row build your combo multiplier.</p>
+          <p>Big clears, cross clears and one-colour clears pay bonus points.</p>
+          <p>The music rises when the board is crowded or a move could end the run. A turn token rotates the selected block.</p>
           <p>Every deal is built to have at least one play. The rest is yours.</p>
         </div>
 

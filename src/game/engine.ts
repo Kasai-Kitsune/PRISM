@@ -17,6 +17,12 @@ export interface Piece {
   cells: Pt[];
 }
 
+export interface ScoreBonus {
+  key: 'mass' | 'cross' | 'mono' | 'perfect';
+  label: string;
+  points: number;
+}
+
 export interface MoveResult {
   board: Board;
   placed: number[];
@@ -29,6 +35,11 @@ export interface MoveResult {
   clearPoints: number;
   perfect: boolean;
   points: number;
+  /** Combo rate applied to the line score, from 1 to 4. */
+  multiplier: number;
+  bonuses: ScoreBonus[];
+  /** Name of the best bonus in this move, for the score popup. */
+  bonus: string | null;
 }
 
 export interface Deal {
@@ -106,10 +117,34 @@ export function rotatePiece(piece: Piece): Piece {
   };
 }
 
-export function lineScore(lines: number, streak: number): number {
-  const base = (100 * lines * (lines + 1)) / 2;
-  const multiplier = 1 + Math.min(Math.max(streak - 1, 0), 15) * 0.2;
-  return Math.round(base * multiplier);
+const LINE_POINTS = [0, 100, 300, 600, 1000];
+
+/** Line score before combos: single 100, double 300, triple 600, quad 1000. */
+export function lineBase(lines: number): number {
+  if (lines <= 0) return 0;
+  if (lines < LINE_POINTS.length) return LINE_POINTS[lines];
+  return LINE_POINTS[LINE_POINTS.length - 1] + (lines - 4) * 400;
+}
+
+/** Each clear in a row raises the payout. It tops out at 4x. */
+export function comboMultiplier(streak: number): number {
+  return 1 + Math.min(Math.max(streak - 1, 0), 12) * 0.25;
+}
+
+/** A clear of two or more lines pays extra on top of the line score. */
+export function massClearBonus(lines: number): number {
+  if (lines < 2) return 0;
+  if (lines === 2) return 150;
+  if (lines === 3) return 400;
+  if (lines === 4) return 800;
+  return 1200 + (lines - 5) * 300;
+}
+
+function massClearLabel(lines: number): string {
+  if (lines === 2) return 'double clear';
+  if (lines === 3) return 'triple clear';
+  if (lines === 4) return 'quad clear';
+  return `${lines}-line clear`;
 }
 
 /** Applies a placement and every full row/column at once. */
@@ -157,13 +192,35 @@ export function resolveMove(
   for (const y of rows) for (let x = 0; x < N; x++) sweep.add(y * N + x);
   for (const x of cols) for (let y = 0; y < N; y++) sweep.add(y * N + x);
   const cleared = [...sweep].sort((a, b) => a - b);
+  const clearedColors = cleared.map((i) => next[i] ?? 0);
   for (const i of cleared) next[i] = null;
 
   const lines = rows.length + cols.length;
   const nextStreak = lines > 0 ? streak + 1 : 0;
+  const multiplier = comboMultiplier(nextStreak);
   const placePoints = piece.size * 2;
-  const clearPoints = lines > 0 ? lineScore(lines, nextStreak) : 0;
   const perfect = lines > 0 && next.every((v) => v === null);
+
+  const bonuses: ScoreBonus[] = [];
+  const mass = massClearBonus(lines);
+  if (mass > 0) bonuses.push({ key: 'mass', label: massClearLabel(lines), points: mass });
+  const cross =
+    rows.length > 0 && cols.length > 0 ? 250 * Math.min(rows.length, cols.length) : 0;
+  if (cross > 0) bonuses.push({ key: 'cross', label: 'cross clear', points: cross });
+  const mono =
+    lines > 0 && clearedColors.every((color) => color === clearedColors[0]) ? 200 : 0;
+  if (mono > 0) bonuses.push({ key: 'mono', label: 'mono clear', points: mono });
+  const perfectBonus = perfect ? 1500 : 0;
+  if (perfect) bonuses.push({ key: 'perfect', label: 'perfect clear', points: perfectBonus });
+
+  const clearPoints =
+    lines > 0 ? Math.round(lineBase(lines) * multiplier) + mass + cross + mono : 0;
+  // The perfect clear leads the popup when it happens; otherwise show the
+  // biggest bonus of the move.
+  const top =
+    bonuses.find((bonus) => bonus.key === 'perfect') ??
+    bonuses.slice().sort((a, b) => b.points - a.points)[0] ??
+    null;
 
   return {
     board: next,
@@ -176,7 +233,10 @@ export function resolveMove(
     placePoints,
     clearPoints,
     perfect,
-    points: placePoints + clearPoints + (perfect ? 1500 : 0),
+    points: placePoints + clearPoints + perfectBonus,
+    multiplier,
+    bonuses,
+    bonus: top?.label ?? null,
   };
 }
 
@@ -191,18 +251,38 @@ export function anyPlacement(board: Board, pieces: Piece[]): boolean {
   return false;
 }
 
+/** Share of the board with a block on it, from 0 to 1. */
+export function boardFill(board: Board): number {
+  let filled = 0;
+  for (const cell of board) if (cell !== null) filled += 1;
+  return filled / SIZE;
+}
+
+/** Above this fill the music rises even if a safe move is still open. */
+export const DANGER_FILL = 0.62;
+
 /**
- * Two pieces are left and only one of them fits. The next placement must
- * clear space for the other, or the run ends.
+ * True when the run is under pressure: the board is at least 62% full, or a
+ * legal move now would leave no room for a block still in the tray. This is a
+ * warning, not a game-over signal, so the music rises before the final move.
  */
-export function oneMoveFromDeath(board: Board, tray: (Piece | null)[]): boolean {
-  const remaining = tray.filter((piece): piece is Piece => piece !== null);
-  if (remaining.length !== 2) return false;
-  let playable = 0;
-  for (const piece of remaining) {
-    if (anyPlacement(board, [piece])) playable += 1;
+export function dangerState(board: Board, tray: (Piece | null)[]): boolean {
+  const pieces = tray.filter((piece): piece is Piece => piece !== null);
+  if (pieces.length === 0) return false;
+  if (boardFill(board) >= DANGER_FILL) return true;
+  if (pieces.length === 1) return false; // a fresh, playable deal follows
+
+  for (const piece of pieces) {
+    const rest = pieces.filter((other) => other !== piece);
+    for (let oy = 0; oy <= N - piece.h; oy++) {
+      for (let ox = 0; ox <= N - piece.w; ox++) {
+        if (!fitsAt(board, piece.cells, ox, oy)) continue;
+        const after = resolveMove(board, piece, ox, oy, 0);
+        if (after && !anyPlacement(after.board, rest)) return true;
+      }
+    }
   }
-  return playable === 1;
+  return false;
 }
 
 /* ------------------------------------------------------------------ */

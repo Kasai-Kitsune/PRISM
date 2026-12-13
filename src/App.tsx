@@ -4,8 +4,8 @@ import {
   GAP,
   N,
   anyPlacement,
+  dangerState,
   fitsAt,
-  oneMoveFromDeath,
   resolveMove,
   type Piece,
 } from './game/engine';
@@ -47,7 +47,8 @@ interface FloatState {
   id: number;
   points: number;
   streak: number;
-  lines: number;
+  bonus: string | null;
+  multiplier: number;
 }
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -183,12 +184,15 @@ export default function App() {
       setSeen(true);
       setHover(null);
     },
-    onClear: (cells, colors, points, streak, lines) => {
+    onClear: ({ cells, colors, points, streak, lines, bonus, multiplier }) => {
       sfx.clear(streak, lines);
       buzz([0, 12, 26, 12]);
-      if (!reducedMotion()) fxRef.current?.burst(cells, colors, lines >= 2 ? 1.6 : 1.1);
+      if (!reducedMotion()) {
+        fxRef.current?.fracture(cells, colors, lines >= 2 ? 1.6 : 1.1);
+        fxRef.current?.burst(cells, colors, lines >= 2 ? 1.6 : 1.1);
+      }
       shake(lines >= 2 ? 1.6 : 0.7);
-      setFloat({ id: ++floatSeq.current, points, streak, lines });
+      setFloat({ id: ++floatSeq.current, points, streak, bonus, multiplier });
       setFlash(1);
       window.clearTimeout(flashTimer.current);
       flashTimer.current = window.setTimeout(() => setFlash(0), 380);
@@ -226,7 +230,7 @@ export default function App() {
     [game.board, game.tray],
   );
   const danger = useMemo(
-    () => game.status === 'playing' && oneMoveFromDeath(game.board, game.tray),
+    () => game.status === 'playing' && dangerState(game.board, game.tray),
     [game.status, game.board, game.tray],
   );
 
@@ -796,6 +800,16 @@ export default function App() {
                 <div className="float-points">+{float.points.toLocaleString()}</div>
                 {float.streak >= 2 && (
                   <div className="float-word">{comboWord(float.streak)}</div>
+                )}
+                {(float.bonus || float.streak >= 2) && (
+                  <div className="float-bonus">
+                    {float.bonus}
+                    {float.streak >= 2
+                      ? `${float.bonus ? ' · ' : 'combo '}×${float.multiplier
+                          .toFixed(2)
+                          .replace(/\.?0+$/, '')}`
+                      : ''}
+                  </div>
                 )}
               </div>
             )}

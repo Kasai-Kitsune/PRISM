@@ -1058,6 +1058,16 @@ ul {
   color: var(--amber);
 }
 
+.float-bonus {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 188, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------------------------------------------------------------- */
 /*  Overlays                                                         */
 /* ---------------------------------------------------------------- */

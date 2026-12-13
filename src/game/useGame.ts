@@ -45,16 +45,20 @@ export interface GameState {
   dealId: number;
 }
 
+export interface ClearInfo {
+  cells: number[];
+  colors: number[];
+  points: number;
+  streak: number;
+  lines: number;
+  bonus: string | null;
+  multiplier: number;
+}
+
 export interface GameEvents {
   onStart?: () => void;
   onPlace?: (cells: number[], color: number) => void;
-  onClear?: (
-    cells: number[],
-    colors: number[],
-    points: number,
-    streak: number,
-    lines: number,
-  ) => void;
+  onClear?: (clear: ClearInfo) => void;
   onPerfect?: () => void;
   onInvalid?: () => void;
   onRotate?: () => void;
@@ -211,13 +215,15 @@ export function useGame(events: GameEvents) {
 
     eventRef.current.onPlace?.(result.placed, piece.color);
     if (result.lines > 0) {
-      eventRef.current.onClear?.(
-        result.cleared,
-        clearedColors,
-        result.points,
-        result.streak,
-        result.lines,
-      );
+      eventRef.current.onClear?.({
+        cells: result.cleared,
+        colors: clearedColors,
+        points: result.points,
+        streak: result.streak,
+        lines: result.lines,
+        bonus: result.bonus,
+        multiplier: result.multiplier,
+      });
     }
     if (result.perfect) eventRef.current.onPerfect?.();
     if (earned > 0) eventRef.current.onToken?.(earned);
