@@ -4,15 +4,6 @@ A block puzzle with a fair deal. Drop three blocks at a time onto an 8x8 grid, c
 
 ![PRISM](public/favicon.svg)
 
-## Play
-
-```bash
-npm install
-npm run dev
-```
-
-Then open http://localhost:3001.
-
 ## How to play
 
 - You get three blocks at a time. Drag one onto the board, or select it and tap a cell.
@@ -34,15 +25,4 @@ You get 3 undos per run. You start with 1 turn and earn more for multi line and 
 
 Sound, music and vibration toggle on the menu and in pause. Two music themes. The game follows your system's reduced motion setting and turns off extra effects when it is on.
 
-## Build
-
-```bash
-npm run build     # typecheck and bundle
-npm run preview   # serve the build
-```
-
-Built with React, TypeScript and Vite. No backend, no accounts, no network calls at runtime. Best score and settings stay in `localStorage`. Sound effects are made in the browser with the Web Audio API, and the two music tracks loop from `public/music`.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+Built with React, TypeScript and Vite. No backend, no accounts, no network calls at runtime. Best score and settings stay in `localStorage`.
