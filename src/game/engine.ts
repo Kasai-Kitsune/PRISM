@@ -5,7 +5,11 @@ export const SIZE = N * N;
 export const GAP = 4;
 
 export type Board = (number | null)[];
-export type Rng = () => number;
+export interface Rng {
+  (): number;
+  /** Current generator state, for saving and restoring a run. */
+  state: number;
+}
 
 export interface Piece {
   uid: number;
@@ -55,12 +59,19 @@ let uidCounter = 1;
 
 export function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
-  return function () {
+  const rng = function () {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  } as Rng;
+  Object.defineProperty(rng, 'state', {
+    get: () => a,
+    set: (value: number) => {
+      a = value >>> 0;
+    },
+  });
+  return rng;
 }
 
 export function randomSeed(): number {
@@ -115,6 +126,15 @@ export function rotatePiece(piece: Piece): Piece {
     h: piece.w,
     cells,
   };
+}
+
+/** True when a quarter turn changes the shape. */
+export function rotates(piece: Piece): boolean {
+  if (piece.w !== piece.h) return true;
+  const turned = piece.cells
+    .map((c) => ({ x: piece.h - 1 - c.y, y: c.x }))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  return piece.cells.some((c, i) => c.x !== turned[i].x || c.y !== turned[i].y);
 }
 
 const LINE_POINTS = [0, 100, 300, 600, 1000];

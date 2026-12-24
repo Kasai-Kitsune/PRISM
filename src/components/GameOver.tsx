@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { seedLabel } from '../game/engine';
 import { Icon } from './Icons';
 import { useDialog } from '../hooks/useDialog';
@@ -32,18 +32,44 @@ export function GameOver({
   onUndo,
   onQuit,
 }: Props) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const sheetRef = useDialog<HTMLDivElement>();
+  const copyTimer = useRef(0);
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   const share = async () => {
     const text = `PRISM · ${score.toLocaleString()} points · ×${bestStreak} combo · seed ${seedLabel(seed)}${daily ? ' (seeded)' : ''}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
+    let ok = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {
+        ok = false;
+      }
     }
+    if (!ok) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.setAttribute('aria-hidden', 'true');
+      area.tabIndex = -1;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      (sheetRef.current ?? document.body).appendChild(area);
+      try {
+        area.select();
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      } finally {
+        area.remove();
+      }
+    }
+    setCopyState(ok ? 'copied' : 'failed');
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopyState('idle'), ok ? 1800 : 3000);
   };
 
   return (
@@ -91,7 +117,12 @@ export function GameOver({
           )}
           <div className="sheet-links">
             <button type="button" className="link" onClick={share} aria-live="polite">
-              <Icon name="share" size={14} /> {copied ? 'Copied' : 'Copy result'}
+              <Icon name="share" size={14} />{' '}
+              {copyState === 'copied'
+                ? 'Copied'
+                : copyState === 'failed'
+                  ? 'Copy failed'
+                  : 'Copy result'}
             </button>
             <span className="link-dot">·</span>
             <button type="button" className="link" onClick={onQuit}>

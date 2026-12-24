@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { Piece } from '../game/engine';
+import { rotates, type Piece } from '../game/engine';
 import { PieceView } from './PieceView';
 import { Icon } from './Icons';
 
@@ -81,7 +81,7 @@ export function Tray({
             onPointerCancel={(event) => onPointerCancel(index, event)}
             onContextMenu={(event) => event.preventDefault()}
             onKeyDown={(event) => {
-              if (!piece) return;
+              if (!piece || event.target !== event.currentTarget) return;
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 onSelect(index);
@@ -100,7 +100,7 @@ export function Tray({
             ) : (
               <span className="slot-empty" />
             )}
-            {isSelected && rot > 0 && piece && (
+            {isSelected && rot > 0 && piece && rotates(piece) && (
               <button
                 type="button"
                 className="turn-btn"

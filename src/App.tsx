@@ -136,6 +136,7 @@ export default function App() {
   const shakerRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<Fx | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const boardPress = useRef<number | null>(null);
   const geomRef = useRef<Geometry | null>(null);
   const moveRaf = useRef(0);
   const pendingMove = useRef<{ x: number; y: number } | null>(null);
@@ -174,6 +175,7 @@ export default function App() {
 
   const game = useGame({
     onStart: () => {
+      sfx.unlock();
       sfx.start();
       music.unlock();
     },
@@ -230,9 +232,13 @@ export default function App() {
     [game.board, game.tray],
   );
   const danger = useMemo(
-    () => game.status === 'playing' && dangerState(game.board, game.tray),
+    () =>
+      (game.status === 'playing' || game.status === 'paused') &&
+      dangerState(game.board, game.tray),
     [game.status, game.board, game.tray],
   );
+  // The pause track plays on the main menu and while the pause menu is open.
+  const pauseTrack = game.status === 'menu' || game.status === 'paused';
 
   useEffect(() => {
     sfx.setEnabled(sound);
@@ -252,6 +258,10 @@ export default function App() {
   useEffect(() => {
     music.setDanger(danger);
   }, [danger, music]);
+
+  useEffect(() => {
+    music.setPaused(pauseTrack);
+  }, [pauseTrack, music]);
 
   useEffect(() => () => music.destroy(), [music]);
 
@@ -298,7 +308,7 @@ export default function App() {
 
   useEffect(() => {
     setHover(null);
-  }, [game.selected, game.dealId]);
+  }, [game.selected, game.dealId, game.rot]);
 
   useEffect(() => {
     const clear = () => {
@@ -348,13 +358,29 @@ export default function App() {
     };
   }, [drag !== null]);
 
+  useEffect(() => {
+    const release = (event: PointerEvent) => {
+      if (boardPress.current === event.pointerId) boardPress.current = null;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, []);
+
   const onKey = (event: KeyboardEvent) => {
+    // A key press is a gesture too, so the menu track can start without a click.
+    music.unlock();
     if (event.key === 'Escape') {
+      if (event.repeat) return;
       if (game.status === 'playing') game.pause();
       else if (game.status === 'paused') game.resume();
       return;
     }
     if (game.status !== 'playing') return;
+    sfx.unlock();
     if (event.key === '1' || event.key === '2' || event.key === '3') {
       const index = Number(event.key) - 1;
       // Select, never toggle: pressing the number again must keep the block.
@@ -374,12 +400,14 @@ export default function App() {
         event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0,
       );
     } else if (event.key.toLowerCase() === 'r') {
+      if (event.repeat) return;
       game.rotateSelected();
     } else if (
       event.key.toLowerCase() === 'u' ||
       ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z')
     ) {
       event.preventDefault();
+      if (event.repeat) return;
       game.undo();
     }
   };
@@ -578,6 +606,7 @@ export default function App() {
     setCursorActive(false);
     const piece = game.tray[game.selected];
     if (!piece) return;
+    boardPress.current = event.pointerId;
     setHover(targetFor(event.clientX, event.clientY, piece, 'tap'));
   };
 
@@ -592,7 +621,9 @@ export default function App() {
 
   const onBoardPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || event.button !== 0) return;
-    if (dragRef.current || game.selected === null) return;
+    const pressed = boardPress.current === event.pointerId;
+    boardPress.current = null;
+    if (!pressed || dragRef.current || game.selected === null) return;
     const piece = game.tray[game.selected];
     if (!piece) return;
     const target = targetFor(event.clientX, event.clientY, piece, 'tap');
@@ -616,6 +647,7 @@ export default function App() {
     if (game.status !== 'playing' || game.selected === null) return;
     const piece = game.tray[game.selected];
     if (!piece) return;
+    sfx.unlock();
     const target = anchorForCell(piece, cursor.x, cursor.y);
     if (target.valid) game.place(game.selected, target.ox, target.oy);
     else sfx.invalid();
@@ -627,7 +659,16 @@ export default function App() {
     if (!piece) return;
     const target = anchorForCell(piece, cursor.x, cursor.y);
     setHover(target.valid ? { ox: target.ox, oy: target.oy } : null);
-  }, [cursorActive, boardFocused, cursor.x, cursor.y, game.selected, game.board]);
+  }, [
+    cursorActive,
+    boardFocused,
+    cursor.x,
+    cursor.y,
+    game.selected,
+    game.board,
+    game.tray,
+    game.rot,
+  ]);
 
   const activePiece: Piece | null =
     drag?.piece ??
@@ -663,6 +704,15 @@ export default function App() {
       points: preview.points,
     };
   }
+
+  const selectFromTrayKey = (index: number) => {
+    if (game.status !== 'playing') return;
+    const piece = game.tray[index];
+    if (!piece) return;
+    if (game.selected !== index) game.select(index);
+    setCursorActive(true);
+    gridRef.current?.focus({ preventScroll: true });
+  };
 
   const handleRestart = () => game.restart();
   const handleQuit = () => game.quit();
@@ -827,7 +877,7 @@ export default function App() {
             onPointerUp={onSlotPointerUp}
             onPointerCancel={onSlotPointerCancel}
             onRotate={game.rotateSelected}
-            onSelect={game.select}
+            onSelect={selectFromTrayKey}
           />
 
           <div className={`fairline${seen ? '' : ' is-hint'}`}>

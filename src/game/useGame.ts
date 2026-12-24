@@ -8,6 +8,7 @@ import {
   randomSeed,
   resolveMove,
   rotatePiece,
+  rotates,
   type Board,
   type Piece,
   type Rng,
@@ -20,9 +21,10 @@ interface Snapshot {
   tray: (Piece | null)[];
   score: number;
   streak: number;
+  bestStreak: number;
   lines: number;
   moves: number;
-  rot: number;
+  rngState: number;
 }
 
 export interface GameState {
@@ -165,6 +167,7 @@ export function useGame(events: GameEvents) {
     const tray = s.tray.slice();
     tray[pieceIndex] = null;
 
+    const rngState = rng.current.state;
     let nextTray: (Piece | null)[] = tray;
     let dealId = s.dealId;
     if (tray.every((p) => p === null)) {
@@ -206,9 +209,10 @@ export function useGame(events: GameEvents) {
           tray: s.tray,
           score: s.score,
           streak: s.streak,
+          bestStreak: s.bestStreak,
           lines: s.lines,
           moves: s.moves,
-          rot: s.rot,
+          rngState,
         },
       ].slice(-30),
     });
@@ -234,7 +238,7 @@ export function useGame(events: GameEvents) {
     const s = ref.current;
     if (s.status !== 'playing' || s.selected === null || s.rot < 1) return false;
     const piece = s.tray[s.selected];
-    if (!piece) return false;
+    if (!piece || !rotates(piece)) return false;
     const tray = s.tray.slice();
     tray[s.selected] = rotatePiece(piece);
     commit({ ...s, tray, rot: s.rot - 1 });
@@ -245,7 +249,8 @@ export function useGame(events: GameEvents) {
   const undo = () => {
     const s = ref.current;
     if (s.undos < 1 || s.history.length === 0) return;
-    const snap = s.history[s.history.length - 1];
+    const { rngState, ...snap } = s.history[s.history.length - 1];
+    rng.current.state = rngState;
     commit({
       ...s,
       ...snap,
@@ -275,6 +280,8 @@ export function useGame(events: GameEvents) {
 
   const restart = () => start();
 
+  const selectedPiece = state.selected === null ? null : (state.tray[state.selected] ?? null);
+
   return {
     ...state,
     start,
@@ -288,6 +295,6 @@ export function useGame(events: GameEvents) {
     resume,
     quit,
     canUndo: state.undos > 0 && state.history.length > 0,
-    canRotate: state.selected !== null && state.rot > 0,
+    canRotate: selectedPiece !== null && state.rot > 0 && rotates(selectedPiece),
   };
 }

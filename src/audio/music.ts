@@ -1,8 +1,11 @@
 export type Theme = 'A' | 'B';
 
-const TRACKS: Record<Theme, string> = {
+type Track = Theme | 'pause';
+
+const TRACKS: Record<Track, string> = {
   A: 'music/Gemstone-Combo.m4a',
   B: 'music/Crystal-Cascade.m4a',
+  pause: 'music/Gemstone-Pause.m4a',
 };
 
 const VOLUME = 0.4;
@@ -15,14 +18,19 @@ type PitchElement = HTMLAudioElement & {
 };
 
 /**
- * One looping track at a time. The player is an HTMLAudio element so the
+ * One looping track at a time. The player is an HTMLAudioElement so the
  * browser can stream the long file. It stays in the page because iOS is
  * happier with media that is attached to the document.
+ *
+ * Play uses the chosen theme. The main menu and the pause menu share the
+ * pause track. The danger rate applies to the pause track as well.
  */
 export class Music {
   private el: HTMLAudioElement | null = null;
-  private loaded: Theme | null = null;
+  private loaded: Track | null = null;
   private theme: Theme = 'A';
+  // The app opens on the main menu, so the pause track starts first.
+  private pauseMode = true;
   private enabled = true;
   private danger = false;
 
@@ -35,6 +43,14 @@ export class Music {
   setTheme(theme: Theme): void {
     if (this.theme === theme) return;
     this.theme = theme;
+    if (this.enabled) this.play();
+    else this.el?.pause();
+  }
+
+  /** True on the main menu and the pause menu, false while the game is shown. */
+  setPaused(value: boolean): void {
+    if (this.pauseMode === value) return;
+    this.pauseMode = value;
     if (this.enabled) this.play();
     else this.el?.pause();
   }
@@ -61,12 +77,17 @@ export class Music {
     this.loaded = null;
   }
 
+  private track(): Track {
+    return this.pauseMode ? 'pause' : this.theme;
+  }
+
   private play(): void {
     if (!this.enabled || typeof document === 'undefined') return;
     const el = this.ensure();
-    if (this.loaded !== this.theme) {
-      this.loaded = this.theme;
-      el.src = this.url();
+    const track = this.track();
+    if (this.loaded !== track) {
+      this.loaded = track;
+      el.src = this.url(track);
       el.load();
       this.applyRate(el);
     }
@@ -90,8 +111,8 @@ export class Music {
     return el;
   }
 
-  private url(): string {
-    return new URL(TRACKS[this.theme], document.baseURI).href;
+  private url(track: Track): string {
+    return new URL(TRACKS[track], document.baseURI).href;
   }
 
   private applyRate(el: HTMLAudioElement): void {
